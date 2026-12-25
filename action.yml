@@ -1,0 +1,126 @@
+name: 'edu-a11y-audit'
+description: 'Run automated WCAG 2.1 AA and multimodal media accessibility audits for education and public-sector websites'
+author: 'Nikita Kolyada'
+
+branding:
+  icon: 'check-circle'
+  color: 'blue'
+
+inputs:
+  url:
+    description: 'Target entry URL to crawl and audit'
+    required: true
+  max-pages:
+    description: 'Maximum number of same-origin pages to audit'
+    required: false
+    default: '10'
+  sitemap:
+    description: 'Optional sitemap.xml URL for URL discovery'
+    required: false
+    default: ''
+  out:
+    description: 'Output directory for generated reports'
+    required: false
+    default: './a11y-report'
+  formats:
+    description: 'Comma-separated subset of json,html,md'
+    required: false
+    default: 'json,html,md'
+  fail-under:
+    description: 'Fail the action (exit code 1) if overallScore is below this threshold (0-100)'
+    required: false
+    default: ''
+  allow-local:
+    description: 'Allow localhost/127.0.0.1 targets (link-local/metadata ranges remain blocked)'
+    required: false
+    default: 'false'
+
+outputs:
+  score:
+    description: 'Overall accessibility score (0-100)'
+    value: ${{ steps.run-audit.outputs.score }}
+  report-dir:
+    description: 'Directory where reports were written'
+    value: ${{ steps.run-audit.outputs.report-dir }}
+  json-report:
+    description: 'Path to audit-report.json (empty if not generated)'
+    value: ${{ steps.run-audit.outputs.json-report }}
+  md-report:
+    description: 'Path to audit-report.md (empty if not generated)'
+    value: ${{ steps.run-audit.outputs.md-report }}
+  html-report:
+    description: 'Path to audit-report.html (empty if not generated)'
+    value: ${{ steps.run-audit.outputs.html-report }}
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Set up Node.js 20
+      uses: actions/setup-node@v4
+      with:
+        node-version: '20'
+
+    - name: Install dependencies, build, and install Chromium
+      shell: bash
+      working-directory: ${{ github.action_path }}
+      run: |
+        npm ci
+        npm run build
+        npx playwright install --with-deps chromium
+
+    - name: Run edu-a11y-audit
+      id: run-audit
+      shell: bash
+      env:
+        INPUT_URL: ${{ inputs.url }}
+        INPUT_MAX_PAGES: ${{ inputs.max-pages }}
+        INPUT_SITEMAP: ${{ inputs.sitemap }}
+        INPUT_OUT: ${{ inputs.out }}
+        INPUT_FORMATS: ${{ inputs.formats }}
+        INPUT_FAIL_UNDER: ${{ inputs.fail-under }}
+        INPUT_ALLOW_LOCAL: ${{ inputs.allow-local }}
+      run: |
+        ARGS=(
+          "$INPUT_URL"
+          --max-pages "$INPUT_MAX_PAGES"
+          --out "$INPUT_OUT"
+          --formats "$INPUT_FORMATS"
+        )
+        if [ -n "$INPUT_SITEMAP" ]; then
+          ARGS+=(--sitemap "$INPUT_SITEMAP")
+        fi
+        if [ -n "$INPUT_FAIL_UNDER" ]; then
+          ARGS+=(--fail-under "$INPUT_FAIL_UNDER")
+        fi
+        if [ "$INPUT_ALLOW_LOCAL" = "true" ]; then
+          ARGS+=(--allow-local)
+        fi
+
+        LOG_FILE="$(mktemp)"
+        set +e
+        node "${{ github.action_path }}/dist/cli.js" "${ARGS[@]}" | tee "$LOG_FILE"
+        EXIT_CODE=${PIPESTATUS[0]}
+        set -e
+
+        JSON_PATH="$INPUT_OUT/audit-report.json"
+        MD_PATH="$INPUT_OUT/audit-report.md"
+        HTML_PATH="$INPUT_OUT/audit-report.html"
+
+        SCORE=""
+        if [ -f "$JSON_PATH" ]; then
+          SCORE="$(node -e "const fs = require('node:fs'); const d = JSON.parse(fs.readFileSync(process.argv[1], 'utf8')); console.log(d.overallScore ?? '');" "$JSON_PATH")"
+        fi
+        if [ -z "$SCORE" ]; then
+          SCORE="$(grep -E '^SCORE:' "$LOG_FILE" | tail -n 1 | sed -E 's/^SCORE:[[:space:]]*//' | tr -d '\r')"
+        fi
+        rm -f "$LOG_FILE"
+
+        {
+          echo "score=${SCORE}"
+          echo "report-dir=${INPUT_OUT}"
+          echo "json-report=$([ -f "$JSON_PATH" ] && echo "$JSON_PATH" || echo "")"
+          echo "md-report=$([ -f "$MD_PATH" ] && echo "$MD_PATH" || echo "")"
+          echo "html-report=$([ -f "$HTML_PATH" ] && echo "$HTML_PATH" || echo "")"
+        } >> "$GITHUB_OUTPUT"
+
+        exit "$EXIT_CODE"

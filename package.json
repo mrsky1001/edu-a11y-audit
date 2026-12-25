@@ -1,0 +1,64 @@
+{
+  "name": "edu-a11y-audit",
+  "version": "0.1.0",
+  "description": "WCAG 2.1 AA and multimodal media accessibility auditing CLI and GitHub Action for higher education and public-sector websites",
+  "license": "MIT",
+  "author": "Nikita Kolyada",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/mrsky1001/edu-a11y-audit.git"
+  },
+  "keywords": [
+    "accessibility",
+    "a11y",
+    "wcag",
+    "ada-title-ii",
+    "playwright",
+    "axe-core",
+    "captions",
+    "audio-description",
+    "higher-education",
+    "edtech"
+  ],
+  "type": "module",
+  "bin": {
+    "edu-a11y-audit": "./dist/cli.js"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.test.json --noEmit",
+    "lint": "eslint src tests",
+    "test": "vitest run",
+    "test:unit": "vitest run tests/crawler.test.ts tests/obligations.test.ts tests/media-audit.test.ts tests/scorer.test.ts tests/reporters.test.ts",
+    "test:integration": "vitest run tests/integration.test.ts"
+  },
+  "dependencies": {
+    "@axe-core/playwright": "^4.10.2",
+    "commander": "^13.1.0",
+    "playwright": "^1.51.1"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.22.0",
+    "@types/node": "^22.13.10",
+    "eslint": "^9.22.0",
+    "typescript": "^5.8.2",
+    "typescript-eslint": "^8.26.1",
+    "vitest": "^3.0.9"
+  }
+}
